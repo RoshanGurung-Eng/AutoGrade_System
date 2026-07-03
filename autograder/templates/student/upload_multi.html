@@ -1,0 +1,672 @@
+<!doctype html>
+<html>
+  <head>
+    <title>Submit Multiple Answers</title>
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.jsdelivr.net/npm/remixicon@4.2.0/fonts/remixicon.css" rel="stylesheet">
+    
+    <style>
+      body {
+        background: linear-gradient(135deg, #8dbfff, #c7d2fe, #eddeff);
+        min-height: 100vh;
+        padding-top: 100px;
+        padding-bottom: 40px;
+      }
+
+      .card {
+        border-radius: 16px;
+        border: none;
+        box-shadow: 0 4px 20px rgba(0, 0, 0, 0.08);
+        transition: all 0.3s ease;
+      }
+
+      .card:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 6px 25px rgba(0, 0, 0, 0.1);
+      }
+
+      .card-header {
+        border-radius: 16px 16px 0 0 !important;
+        padding: 1.25rem;
+        font-weight: 600;
+      }
+
+      .badge {
+        font-size: 0.875rem !important;
+        padding: 0.45rem 0.85rem !important;
+        margin: 0.2rem !important;
+        font-weight: 600;
+        border-radius: 8px;
+      }
+
+      .keyword-container {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        min-height: 45px;
+        padding: 0.75rem;
+        border-radius: 10px;
+        background: white;
+      }
+
+      .btn-primary {
+        background-color: #4361ee;
+        border-color: #4361ee;
+        padding: 10px 20px;
+        font-weight: 600;
+        transition: all 0.2s ease;
+      }
+      .btn-primary:hover {
+        background-color: #3a56d4;
+        border-color: #3a56d4;
+        transform: translateY(-1px);
+      }
+
+      .btn-secondary {
+        background-color: #64748b;
+        border-color: #64748b;
+        padding: 10px 20px;
+        font-weight: 600;
+        transition: all 0.2s ease;
+      }
+      .btn-secondary:hover {
+        background-color: #475569;
+        border-color: #475569;
+        transform: translateY(-1px);
+      }
+
+      .btn-danger {
+        padding: 8px 16px;
+        font-weight: 600;
+      }
+
+      .btn-success {
+        background-color: #10b981;
+        border-color: #10b981;
+        font-weight: 600;
+      }
+
+      .form-control, .form-select {
+        border-radius: 10px;
+        border: 1px solid #cbd5e1;
+        padding: 10px 15px;
+        font-size: 1rem;
+        transition: border-color 0.2s;
+      }
+      .form-control:focus, .form-select:focus {
+        border-color: #4361ee;
+        box-shadow: 0 0 0 0.2rem rgba(67, 97, 238, 0.15);
+      }
+
+      .submission-pair {
+        background: #f8fafc;
+        border: 2px solid #e2e8f0;
+        border-radius: 12px;
+        padding: 1.25rem;
+        margin-bottom: 1rem;
+        position: relative;
+        transition: all 0.2s ease;
+      }
+
+      .submission-pair:hover {
+        border-color: #cbd5e1;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.05);
+      }
+
+      .submission-pair.processing {
+        border-color: #fbbf24;
+        background: #fffbeb;
+      }
+
+      .submission-pair.success {
+        border-color: #10b981;
+        background: #ecfdf5;
+      }
+
+      .submission-pair.error {
+        border-color: #ef4444;
+        background: #fef2f2;
+      }
+
+      .pair-number {
+        position: absolute;
+        top: -12px;
+        left: 16px;
+        background: #4361ee;
+        color: white;
+        padding: 4px 12px;
+        border-radius: 12px;
+        font-size: 0.85rem;
+        font-weight: 700;
+      }
+
+      .remove-btn {
+        position: absolute;
+        top: 12px;
+        right: 12px;
+      }
+
+      #progressSection {
+        background: #fffbeb;
+        border: 2px solid #fbbf24;
+        border-radius: 12px;
+        padding: 1.5rem;
+        margin-bottom: 1.5rem;
+      }
+
+      .progress {
+        height: 30px;
+        border-radius: 10px;
+        background-color: #e2e8f0;
+        overflow: hidden;
+      }
+
+      .progress-bar {
+        font-weight: 600;
+        font-size: 0.95rem;
+        transition: width 0.3s ease;
+      }
+
+      /* Ensure Bootstrap animation works */
+      .progress-bar-animated {
+        animation: progress-bar-stripes 1s linear infinite;
+      }
+
+      @keyframes progress-bar-stripes {
+        0% {
+          background-position: 1rem 0;
+        }
+        100% {
+          background-position: 0 0;
+        }
+      }
+
+      /* Add spinning animation for visual feedback */
+      .spinner-pulse {
+        display: inline-block;
+        animation: spin 1s linear infinite;
+      }
+
+      @keyframes spin {
+        0% { transform: rotate(0deg); }
+        100% { transform: rotate(360deg); }
+      }
+
+      .result-card {
+        background: white;
+        border-radius: 12px;
+        padding: 1.25rem;
+        margin-bottom: 1rem;
+        border: 2px solid #e2e8f0;
+      }
+
+      .result-card.success {
+        border-color: #10b981;
+      }
+
+      .result-card.error {
+        border-color: #ef4444;
+        background: #fef2f2;
+      }
+
+      .grade-badge {
+        background-color: #4361ee;
+        padding: 0.8rem 1.8rem !important;
+        border-radius: 12px;
+        font-weight: 800;
+        letter-spacing: 0.5px;
+        font-size: 1.5rem !important;
+      }
+
+      #ocrWarningBanner {
+        background-color: #fff3cd;
+        border: 1px solid #ffc107;
+        border-radius: 10px;
+        padding: 1rem;
+        margin-bottom: 1rem;
+        display: flex;
+        align-items: start;
+        gap: 0.75rem;
+      }
+
+      .warning-icon {
+        color: #ff9800;
+        font-size: 1.5rem;
+        flex-shrink: 0;
+      }
+
+      .fade-in {
+        animation: fadeIn 0.3s forwards;
+      }
+
+      @keyframes fadeIn {
+        from { opacity: 0; transform: translateY(-10px); }
+        to { opacity: 1; transform: translateY(0); }
+      }
+    </style>
+  </head>
+  <body>
+    <div class="container">
+      <!-- Main Submission Form -->
+      <div class="card mx-auto" id="mainCard" style="max-width: 800px">
+        <div class="card-header bg-primary text-white text-center">
+          <h4 class="mb-0 d-flex align-items-center justify-content-center gap-2">
+            Submit Multiple Answers <i class="ri-file-list-3-fill"></i>
+          </h4>
+        </div>
+        <div class="card-body p-4">
+          <div class="alert alert-info border-0 mb-3 d-flex align-items-center justify-content-between">
+            <span>
+              <i class="ri-information-line me-2"></i>
+              <strong>Multi-Submission:</strong> Add multiple question-answer pairs and submit them all at once. Each will be graded individually.
+            </span>
+            <a href="{% url 'student_interface' %}" class="btn btn-secondary btn-sm">
+              <i class="ri-file-line me-1"></i>Single Submit
+            </a>
+          </div>
+
+          <form id="multiUploadForm">
+            {% csrf_token %}
+            
+            <div id="submissionPairs">
+              <!-- Dynamic pairs will be added here -->
+            </div>
+
+            <div class="d-flex gap-2 mb-3">
+              <button type="button" class="btn btn-success" id="addPairBtn" onclick="addSubmissionPair()">
+                <i class="ri-add-line me-1"></i> Add Another Question
+              </button>
+            </div>
+
+            <button type="submit" class="btn btn-primary w-100" id="submitBtn">
+              <i class="ri-send-plane-fill me-2"></i>
+              <span id="submitText">Submit All Answers</span>
+              <span id="loadingSpinner" class="spinner-border spinner-border-sm d-none ms-2" role="status"></span>
+            </button>
+          </form>
+        </div>
+      </div>
+
+      <!-- Progress Section (hidden initially) -->
+      <div id="progressSection" class="mx-auto mt-4 d-none" style="max-width: 800px">
+        <h5 class="mb-3 text-center">
+          <i class="ri-loader-4-line me-2 spinner-pulse"></i>
+          Processing Submissions...
+        </h5>
+        <div class="progress mb-2">
+          <div class="progress-bar progress-bar-striped progress-bar-animated bg-warning" 
+               id="progressBar" 
+               role="progressbar" 
+               style="width: 0%">
+            0%
+          </div>
+        </div>
+        <p class="text-center text-muted mb-0" id="progressText">
+          <i class="ri-time-line me-1"></i>Starting...
+        </p>
+      </div>
+
+      <!-- Results Section (hidden initially) -->
+      <div id="resultsSection" class="mx-auto mt-4 d-none" style="max-width: 800px">
+        <div class="card">
+          <div class="card-header bg-success text-white text-center">
+            <h5 class="mb-0 d-flex align-items-center justify-content-center gap-2">
+              <i class="ri-checkbox-circle-fill"></i> Submission Results
+            </h5>
+          </div>
+          <div class="card-body p-4">
+            <div class="alert alert-success border-0 mb-3" id="summaryAlert">
+              <strong id="summaryText"></strong>
+            </div>
+
+            <div id="resultsContainer">
+              <!-- Results will be inserted here -->
+            </div>
+
+            <div class="d-grid gap-2 mt-3">
+              <button class="btn btn-success" id="downloadMultiPdfBtn" onclick="downloadMultiPDF()">
+                <i class="ri-download-2-line me-2"></i>Download Full Report (PDF)
+              </button>
+              <button class="btn btn-warning" onclick="location.reload()">
+                <i class="ri-refresh-line me-2"></i>Submit More Answers
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <script>
+      let pairCounter = 0;
+      let multiSubmissionResults = null; // Store results for PDF generation
+
+      function downloadMultiPDF() {
+        if (!multiSubmissionResults || !multiSubmissionResults.results) {
+          alert('No submission data available for download');
+          return;
+        }
+
+        // Prepare data for PDF generation
+        const pdfData = {
+          submissions: multiSubmissionResults.results.map(result => ({
+            question_id: result.question_id,
+            question_text: result.question_text,
+            grade: result.grade,
+            keyword_score: result.keyword_score,
+            semantic_score: result.semantic_score,
+            keyword_weight: result.keyword_weight,
+            semantic_weight: result.semantic_weight,
+            matched_keywords: result.matched,
+            missing_keywords: result.missing,
+            extracted_text: result.corrected_text,
+            total_keywords: result.total_keywords
+          }))
+        };
+
+        // Send POST request to generate PDF
+        fetch('/api/download-multi-report/', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCookie('csrftoken')
+          },
+          body: JSON.stringify(pdfData)
+        })
+        .then(response => {
+          if (!response.ok) throw new Error('PDF generation failed');
+          return response.blob();
+        })
+        .then(blob => {
+          // Create download link
+          const url = window.URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url;
+          a.download = `multi_submission_report_${new Date().getTime()}.pdf`;
+          document.body.appendChild(a);
+          a.click();
+          window.URL.revokeObjectURL(url);
+          document.body.removeChild(a);
+        })
+        .catch(error => {
+          console.error('Error downloading PDF:', error);
+          alert('Failed to download PDF report: ' + error.message);
+        });
+      }
+
+      // Initialize with one pair
+      document.addEventListener('DOMContentLoaded', () => {
+        addSubmissionPair();
+      });
+
+      function addSubmissionPair() {
+        pairCounter++;
+        const pairId = pairCounter;
+        
+        const pairHtml = `
+          <div class="submission-pair" id="pair-${pairId}">
+            <span class="pair-number">Question ${pairId}</span>
+            ${pairCounter > 1 ? `<button type="button" class="btn btn-danger btn-sm remove-btn" onclick="removeSubmissionPair(${pairId})">
+              <i class="ri-close-line"></i>
+            </button>` : ''}
+            
+            <div class="mb-3">
+              <label class="form-label fw-bold">Select Question:</label>
+              <select class="form-select question-select" id="question-${pairId}" required>
+                <option value="">Choose Question</option>
+                {% for q in questions %}
+                <option value="{{ q.question_id }}">
+                  {{ q.question_id }}: {{ q.question_text|truncatewords:8 }}
+                </option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <div class="mb-0">
+              <label class="form-label fw-bold">Upload Answer Image:</label>
+              <input type="file" class="form-control image-input" id="image-${pairId}" accept="image/*" required>
+              <div class="form-text text-muted mt-1">JPG, PNG, or JPEG format</div>
+            </div>
+          </div>
+        `;
+        
+        document.getElementById('submissionPairs').insertAdjacentHTML('beforeend', pairHtml);
+      }
+
+      function removeSubmissionPair(pairId) {
+        const pair = document.getElementById(`pair-${pairId}`);
+        if (pair) {
+          pair.remove();
+        }
+        
+        // Renumber remaining pairs
+        const remainingPairs = document.querySelectorAll('.submission-pair');
+        remainingPairs.forEach((pair, index) => {
+          const numberBadge = pair.querySelector('.pair-number');
+          if (numberBadge) {
+            numberBadge.textContent = `Question ${index + 1}`;
+          }
+        });
+      }
+
+      function getCookie(name) {
+        let cookieValue = null;
+        if (document.cookie && document.cookie !== "") {
+          const cookies = document.cookie.split(";");
+          for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === name + "=") {
+              cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+              break;
+            }
+          }
+        }
+        return cookieValue;
+      }
+
+      document.getElementById("multiUploadForm").addEventListener("submit", async (e) => {
+        e.preventDefault();
+
+        // Collect all pairs
+        const pairs = document.querySelectorAll('.submission-pair');
+        const formData = new FormData();
+        const csrftoken = getCookie("csrftoken");
+
+        let isValid = true;
+        pairs.forEach((pair, index) => {
+          const questionSelect = pair.querySelector('.question-select');
+          const imageInput = pair.querySelector('.image-input');
+
+          if (!questionSelect.value) {
+            alert(`Please select a question for pair ${index + 1}`);
+            isValid = false;
+            return;
+          }
+
+          if (!imageInput.files[0]) {
+            alert(`Please upload an image for pair ${index + 1}`);
+            isValid = false;
+            return;
+          }
+
+          formData.append('question_ids[]', questionSelect.value);
+          formData.append('images[]', imageInput.files[0]);
+        });
+
+        if (!isValid) return;
+
+        // Show progress section
+        document.getElementById('mainCard').classList.add('d-none');
+        document.getElementById('progressSection').classList.remove('d-none');
+
+        const totalPairs = pairs.length;
+        let processedCount = 0;
+
+        try {
+          // Disable form
+          document.getElementById('submitBtn').disabled = true;
+
+          // Simulate progress during fetch (since we can't track real progress)
+          const progressInterval = setInterval(() => {
+            const progressBar = document.getElementById('progressBar');
+            const currentWidth = parseFloat(progressBar.style.width) || 0;
+            if (currentWidth < 90) {
+              const newWidth = Math.min(currentWidth + 2, 90);
+              progressBar.style.width = newWidth + '%';
+              progressBar.textContent = Math.round(newWidth) + '%';
+            }
+          }, 200);
+
+          const response = await fetch("/api/grade/", {
+            method: "POST",
+            headers: {
+              "X-CSRFToken": csrftoken,
+              "Accept": "application/json",
+            },
+            body: formData,
+          });
+
+          clearInterval(progressInterval);
+
+          const contentType = response.headers.get("content-type");
+          if (!contentType || !contentType.includes("application/json")) {
+            throw new Error("Server returned HTML instead of JSON. Status: " + response.status);
+          }
+
+          const data = await response.json();
+
+          // Update progress to 100%
+          document.getElementById('progressBar').style.width = '100%';
+          document.getElementById('progressBar').textContent = '100%';
+          document.getElementById('progressText').textContent = `Processed ${data.total} submission(s)!`;
+
+          // Hide progress, show results
+          setTimeout(() => {
+            document.getElementById('progressSection').classList.add('d-none');
+            displayResults(data);
+          }, 500);
+
+        } catch (error) {
+          console.error("Error:", error);
+          document.getElementById('progressSection').classList.add('d-none');
+          alert("Error during submission: " + error.message);
+          document.getElementById('mainCard').classList.remove('d-none');
+        }
+      });
+
+      function displayResults(data) {
+        // Store results for PDF generation
+        multiSubmissionResults = data;
+        
+        const resultsSection = document.getElementById('resultsSection');
+        const resultsContainer = document.getElementById('resultsContainer');
+        const summaryText = document.getElementById('summaryText');
+
+        // Show summary
+        if (data.success) {
+          summaryText.innerHTML = `
+            <i class="ri-checkbox-circle-line me-2"></i>
+            Successfully graded ${data.successful} out of ${data.total} submissions
+            ${data.failed > 0 ? `<br><i class="ri-error-warning-line me-2"></i>${data.failed} submission(s) failed` : ''}
+          `;
+        }
+
+        // Clear previous results
+        resultsContainer.innerHTML = '';
+
+        // Display successful results
+        if (data.results && data.results.length > 0) {
+          data.results.forEach(result => {
+            resultsContainer.insertAdjacentHTML('beforeend', createResultCard(result));
+          });
+        }
+
+        // Display errors
+        if (data.errors && data.errors.length > 0) {
+          data.errors.forEach(error => {
+            resultsContainer.insertAdjacentHTML('beforeend', createErrorCard(error));
+          });
+        }
+
+        resultsSection.classList.remove('d-none');
+        resultsSection.classList.add('fade-in');
+      }
+
+      function createResultCard(result) {
+        const ocrWarning = result.ocr_warning ? `
+          <div id="ocrWarningBanner" class="mb-3">
+            <div class="warning-icon">
+              <i class="ri-error-warning-line"></i>
+            </div>
+            <div class="flex-grow-1">
+              <div class="fw-bold text-warning-emphasis">OCR Confidence Low</div>
+              <p class="mb-0 small text-muted">${result.ocr_warning_message}</p>
+            </div>
+          </div>
+        ` : '';
+
+        return `
+          <div class="result-card success">
+            <div class="d-flex justify-content-between align-items-start mb-3">
+              <div>
+                <h6 class="mb-1 fw-bold">${result.question_id}</h6>
+                <p class="text-muted mb-0 small">${result.question_text}</p>
+              </div>
+              <span class="grade-badge badge bg-success">${result.grade}%</span>
+            </div>
+
+            ${ocrWarning}
+
+            <div class="row mb-3">
+              <div class="col-6">
+                <div class="alert alert-info border-0 text-center mb-0 py-2">
+                  <small class="d-block fw-bold">Keyword Score</small>
+                  <span class="fs-5">${result.keyword_score}%</span>
+                </div>
+              </div>
+              <div class="col-6">
+                <div class="alert alert-primary border-0 text-center mb-0 py-2">
+                  <small class="d-block fw-bold">Semantic Score</small>
+                  <span class="fs-5">${result.semantic_score}%</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="mb-2">
+              <strong class="small d-block mb-1">Extracted Text:</strong>
+              <p class="alert alert-light p-2 mb-0 small" style="white-space: pre-wrap; max-height: 100px; overflow-y: auto;">${result.corrected_text || "No text extracted"}</p>
+            </div>
+
+            <div class="mb-2">
+              <strong class="small d-block mb-1">Matched Keywords:</strong>
+              <div class="keyword-container bg-success bg-opacity-10">
+                ${result.matched.length > 0 ? result.matched.map(k => `<span class="badge bg-success">${k}</span>`).join(' ') : '<span class="text-muted">None</span>'}
+              </div>
+            </div>
+
+            <div class="mb-0">
+              <strong class="small d-block mb-1">Missing Keywords:</strong>
+              <div class="keyword-container bg-danger bg-opacity-10">
+                ${result.missing.length > 0 ? result.missing.map(k => `<span class="badge bg-danger">${k}</span>`).join(' ') : '<span class="text-success fw-bold">All keywords matched!</span>'}
+              </div>
+            </div>
+          </div>
+        `;
+      }
+
+      function createErrorCard(error) {
+        return `
+          <div class="result-card error">
+            <div class="d-flex align-items-center gap-3">
+              <i class="ri-error-warning-fill text-danger" style="font-size: 2rem;"></i>
+              <div>
+                <h6 class="mb-1 fw-bold text-danger">Submission ${error.index} Failed</h6>
+                <p class="mb-0 small">${error.question_id ? `Question: ${error.question_id}` : 'Unknown question'}</p>
+                <p class="mb-0 small text-danger">${error.error}</p>
+              </div>
+            </div>
+          </div>
+        `;
+      }
+    </script>
+  </body>
+</html>

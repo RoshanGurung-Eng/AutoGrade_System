@@ -49,22 +49,54 @@ def correct_text(raw_text, domain_vocab=None, max_edit_distance=2):
     sym_spell = SymSpell(max_dictionary_edit_distance=max_edit_distance, prefix_length=7)
     
     # Load built-in English frequency dictionary
-    dictionary_path = sym_spell.load_dictionary(
-        "frequency_dictionary_en_82_765.txt",
-        term_index=0,
-        count_index=1
-    )
+    # Try multiple methods to locate the dictionary file
+    dictionary_loaded = False
     
-    if not dictionary_path:
-        logger.warning("Failed to load SymSpell dictionary, attempting fallback")
-        # Try loading from package data
-        import pkg_resources
-        dict_path = pkg_resources.resource_filename(
-            "symspellpy", "frequency_dictionary_en_82_765.txt"
-        )
-        sym_spell.load_dictionary(dict_path, term_index=0, count_index=1)
+    # Method 1: Try loading from symspellpy package directory
+    try:
+        import os
+        import symspellpy
+        package_dir = os.path.dirname(symspellpy.__file__)
+        dict_path = os.path.join(package_dir, "frequency_dictionary_en_82_765.txt")
+        
+        if os.path.exists(dict_path):
+            dictionary_loaded = sym_spell.load_dictionary(dict_path, term_index=0, count_index=1)
+            if dictionary_loaded:
+                logger.debug(f"SymSpell dictionary loaded from: {dict_path}")
+    except Exception as e:
+        logger.warning(f"Method 1 failed to load dictionary: {e}")
     
-    logger.debug(f"SymSpell dictionary loaded with {sym_spell.word_count} words")
+    # Method 2: Try pkg_resources if Method 1 failed
+    if not dictionary_loaded:
+        try:
+            import pkg_resources
+            dict_path = pkg_resources.resource_filename(
+                "symspellpy", "frequency_dictionary_en_82_765.txt"
+            )
+            dictionary_loaded = sym_spell.load_dictionary(dict_path, term_index=0, count_index=1)
+            if dictionary_loaded:
+                logger.debug(f"SymSpell dictionary loaded via pkg_resources: {dict_path}")
+        except Exception as e:
+            logger.warning(f"Method 2 failed to load dictionary: {e}")
+    
+    # Method 3: Try loading from current directory
+    if not dictionary_loaded:
+        try:
+            dictionary_loaded = sym_spell.load_dictionary(
+                "frequency_dictionary_en_82_765.txt",
+                term_index=0,
+                count_index=1
+            )
+            if dictionary_loaded:
+                logger.debug("SymSpell dictionary loaded from current directory")
+        except Exception as e:
+            logger.warning(f"Method 3 failed to load dictionary: {e}")
+    
+    if not dictionary_loaded:
+        logger.error("Failed to load SymSpell dictionary with all methods!")
+        raise FileNotFoundError("Could not locate frequency_dictionary_en_82_765.txt")
+    
+    logger.info(f"SymSpell dictionary loaded successfully with {sym_spell.word_count} words")
     
     # Add domain vocabulary with high frequency weights
     domain_terms = preprocess_domain_vocab(domain_vocab) if domain_vocab else set()
@@ -189,5 +221,3 @@ def _levenshtein_distance(s1, s2):
         previous_row = current_row
     
     return previous_row[-1]
-
-

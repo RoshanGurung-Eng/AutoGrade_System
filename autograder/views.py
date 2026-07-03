@@ -1,7 +1,8 @@
 # autograder/views.py
 import os
 import logging
-from django.http import JsonResponse
+from datetime import datetime
+from django.http import JsonResponse, HttpResponse
 from django.shortcuts import render, redirect
 from django.views.decorators.csrf import csrf_exempt
 from django.core.files.storage import default_storage
@@ -67,58 +68,40 @@ def student_signup(request):
     return render(request, 'registration/signup.html', {'error_message': error_message})
 
 
-@csrf_exempt
-@login_required
-def grade_answer(request):
+def process_single_submission(question_id, image_file, user):
     """
-    Student submits image + question_id → OCR → Correct → Grade → Save → Return result
+    Helper function to process a single question-answer submission.
+    Returns a dict with result or raises an exception on error.
     """
-    # Step 1: Validate request
-    if request.method != 'POST':
-        return JsonResponse({"error": "POST request required"}, status=400)
+    logger.info(f"Processing submission for question_id: '{question_id}' from user: '{user.username}'")
     
-    if not request.FILES.get('image'):
-        return JsonResponse({"error": "Image file required"}, status=400)
-    
-    question_id = request.POST.get('question_id', '').strip()
-    if not question_id:
-        return JsonResponse({"error": "question_id is required"}, status=400)
-    
-    logger.info(f"Grading request received for question_id: '{question_id}' from user: '{request.user.username}'")
-    
-    # Step 2: Fetch TeacherQuestion from database
+    # Fetch TeacherQuestion from database
     try:
         teacher_question = TeacherQuestion.objects.get(question_id=question_id)
         expected_keywords = teacher_question.get_expected_keywords()
         logger.info(f"Question found: {teacher_question.question_text[:80]}... ({len(expected_keywords)} keywords)")
     except TeacherQuestion.DoesNotExist:
         logger.error(f"Question with ID '{question_id}' not found in database")
-        return JsonResponse({
-            "error": f"Question '{question_id}' not found",
-            "message": "Please select a valid question from the dropdown"
-        }, status=404)
+        raise ValueError(f"Question '{question_id}' not found")
     
-    # Step 3: Save uploaded image to temp path
-    image = request.FILES['image']
-    filename = f"temp_{image.name}"
-    saved_path = default_storage.save(filename, image)
+    # Save uploaded image to temp path
+    filename = f"temp_{image_file.name}"
+    saved_path = default_storage.save(filename, image_file)
     full_path = default_storage.path(saved_path)
     logger.debug(f"Image saved to: {full_path}")
     
     try:
-        # Step 4: Run OCR with preprocessing and confidence filtering
+        # Run OCR with preprocessing and confidence filtering
         logger.info("Running OCR with preprocessing pipeline...")
         extracted_text, low_confidence_count = run_ocr(full_path)
         logger.info(f"OCR complete: extracted {len(extracted_text.split())} tokens, {low_confidence_count} low-confidence")
-        logger.debug(f"Extracted text preview: {extracted_text[:200]}...")
         
-        # Step 5: Correct text using SymSpell with domain vocabulary
+        # Correct text using SymSpell with domain vocabulary
         logger.info("Correcting text with SymSpell...")
         corrected_text = correct_text(extracted_text, domain_vocab=expected_keywords)
         logger.info(f"Text correction complete: {len(corrected_text.split())} tokens")
-        logger.debug(f"Corrected text preview: {corrected_text[:200]}...")
         
-        # Step 6: Get or compute model answer embedding
+        # Get or compute model answer embedding
         model_answer_embedding = teacher_question.get_embedding()
         
         if model_answer_embedding is None:
@@ -132,7 +115,7 @@ def grade_answer(request):
                 teacher_question.save()
                 logger.info(f"Saved embedding for question '{question_id}'")
         
-        # Step 7: Grade using combined keyword + semantic scoring
+        # Grade using combined keyword + semantic scoring
         logger.info("Grading student answer with combined scoring...")
         final_score, keyword_score, semantic_score, matched, missing = grade_text_combined(
             corrected_text,
@@ -148,12 +131,12 @@ def grade_answer(request):
         
         logger.info(f"Grading complete: {grade_percentage}% (keyword: {keyword_percentage}%, semantic: {semantic_percentage}%)")
         
-        # Step 8: Save to StudentAnswer model — student_name now comes from logged-in user
+        # Save to StudentAnswer model
         student_answer = StudentAnswer.objects.create(
             question=teacher_question,
             question_id_ref=question_id,
-            student_name=request.user.username,
-            student_account=request.user,
+            student_name=user.username,
+            student_account=user,
             extracted_text=extracted_text,
             marks=grade_percentage,
             matched_keywords=','.join(sorted(matched)),
@@ -163,17 +146,19 @@ def grade_answer(request):
         )
         logger.info(f"Saved StudentAnswer record (ID: {student_answer.id})")
         
-        # Step 9: Calculate OCR warning
+        # Calculate OCR warning
         total_tokens = len(extracted_text.split())
         ocr_warning = False
         if total_tokens > 0:
             low_confidence_percentage = (low_confidence_count / (total_tokens + low_confidence_count)) * 100
             ocr_warning = low_confidence_percentage > 20
-            logger.debug(f"OCR confidence: {low_confidence_percentage:.1f}% low-confidence tokens")
         
-        # Step 10: Return clean JSON response
-        response_data = {
+        # Return result data
+        return {
             "success": True,
+            "answer_id": student_answer.id,  # Include answer ID for PDF download
+            "question_id": question_id,
+            "question_text": teacher_question.question_text,
             "grade": grade_percentage,
             "keyword_score": keyword_percentage,
             "semantic_score": semantic_percentage,
@@ -182,33 +167,112 @@ def grade_answer(request):
             "corrected_text": corrected_text,
             "matched": sorted(list(matched)),
             "missing": sorted(list(missing)),
-            "question_id": question_id,
             "total_keywords": len(expected_keywords),
             "matched_count": len(matched),
             "ocr_warning": ocr_warning,
             "ocr_warning_message": "OCR confidence was low. Results may be less accurate." if ocr_warning else None
         }
-        
-        logger.info(f"Grading complete for question '{question_id}': {grade_percentage}%")
-        return JsonResponse(response_data)
-    
-    except Exception as e:
-        import traceback
-        logger.error(f"Error during grading: {str(e)}")
-        logger.error(traceback.format_exc())
-        
-        return JsonResponse({
-            "error": "An error occurred during grading",
-            "message": str(e)
-        }, status=500)
     
     finally:
+        # Always cleanup temp file
         if os.path.exists(full_path):
             try:
                 os.remove(full_path)
                 logger.debug(f"Cleaned up temp file: {full_path}")
             except Exception as e:
                 logger.warning(f"Failed to cleanup temp file: {e}")
+
+
+@csrf_exempt
+@login_required
+def grade_answer(request):
+    """
+    Student submits one or more question-answer pairs → OCR → Correct → Grade → Save → Return results
+    Supports both single submission (backward compatible) and multiple submissions
+    """
+    # Step 1: Validate request
+    if request.method != 'POST':
+        return JsonResponse({"error": "POST request required"}, status=400)
+    
+    # Check if this is a multi-submission request
+    question_ids = request.POST.getlist('question_ids[]')
+    images = request.FILES.getlist('images[]')
+    
+    # Backward compatibility: handle single submission
+    if not question_ids:
+        question_id = request.POST.get('question_id', '').strip()
+        image = request.FILES.get('image')
+        
+        if not question_id:
+            return JsonResponse({"error": "question_id is required"}, status=400)
+        if not image:
+            return JsonResponse({"error": "Image file required"}, status=400)
+        
+        question_ids = [question_id]
+        images = [image]
+    
+    # Validate that we have matching pairs
+    if len(question_ids) != len(images):
+        return JsonResponse({
+            "error": "Mismatch between number of questions and images",
+            "questions": len(question_ids),
+            "images": len(images)
+        }, status=400)
+    
+    if len(question_ids) == 0:
+        return JsonResponse({"error": "At least one question-answer pair required"}, status=400)
+    
+    logger.info(f"Processing {len(question_ids)} submissions from user: '{request.user.username}'")
+    
+    # Process each submission sequentially
+    results = []
+    errors = []
+    
+    for index, (question_id, image) in enumerate(zip(question_ids, images), start=1):
+        question_id = question_id.strip()
+        
+        if not question_id:
+            errors.append({
+                "index": index,
+                "question_id": None,
+                "error": "Question ID is empty"
+            })
+            continue
+        
+        try:
+            result = process_single_submission(question_id, image, request.user)
+            result['index'] = index
+            results.append(result)
+            logger.info(f"Submission {index}/{len(question_ids)} completed: {result['grade']}%")
+        
+        except Exception as e:
+            import traceback
+            logger.error(f"Error processing submission {index}: {str(e)}")
+            logger.error(traceback.format_exc())
+            
+            errors.append({
+                "index": index,
+                "question_id": question_id,
+                "error": str(e)
+            })
+    
+    # Prepare response
+    response_data = {
+        "success": len(results) > 0,
+        "total": len(question_ids),
+        "successful": len(results),
+        "failed": len(errors),
+        "results": results,
+        "errors": errors
+    }
+    
+    # For backward compatibility with single submissions
+    if len(question_ids) == 1 and len(results) == 1:
+        # Return single result format for single submission
+        return JsonResponse(results[0])
+    
+    logger.info(f"Batch grading complete: {len(results)}/{len(question_ids)} successful")
+    return JsonResponse(response_data)
 
 
 # ==================== TEACHER INTERFACES ====================
@@ -381,7 +445,7 @@ def question_analytics(request, question_id):
 
 @login_required
 def student_interface(request):
-    """Student upload page"""
+    """Student upload page (single submission)"""
     questions = TeacherQuestion.objects.all()
     logger.debug(f"Student interface loaded with {questions.count()} available questions")
     
@@ -390,6 +454,100 @@ def student_interface(request):
     })
 
 
+@login_required
+def student_interface_multi(request):
+    """Student upload page (multiple submissions)"""
+    questions = TeacherQuestion.objects.all()
+    logger.debug(f"Student multi-submission interface loaded with {questions.count()} available questions")
+    
+    return render(request, 'student/upload_multi.html', {
+        'questions': questions
+    })
+
+
 def home(request):
     """Render the homepage"""
     return render(request, 'home.html')
+
+
+@login_required
+def download_report_card(request, answer_id):
+    """
+    Generate and download PDF report card for a specific student answer.
+    """
+    try:
+        student_answer = StudentAnswer.objects.get(id=answer_id, student_account=request.user)
+    except StudentAnswer.DoesNotExist:
+        return JsonResponse({"error": "Submission not found or access denied"}, status=404)
+    
+    from .pdf_generator import generate_report_card_pdf
+    
+    # Prepare data for PDF generation
+    submission_data = {
+        'student_name': student_answer.student_name,
+        'question_id': student_answer.question_id_ref,
+        'question_text': student_answer.question.question_text,
+        'grade': student_answer.marks,
+        'keyword_score': student_answer.keyword_score,
+        'semantic_score': student_answer.semantic_score,
+        'keyword_weight': student_answer.question.keyword_weight,
+        'semantic_weight': student_answer.question.semantic_weight,
+        'matched_keywords': student_answer.matched_keywords.split(',') if student_answer.matched_keywords else [],
+        'missing_keywords': student_answer.missing_keywords.split(',') if student_answer.missing_keywords else [],
+        'extracted_text': student_answer.extracted_text,
+        'total_keywords': len(student_answer.question.get_expected_keywords()),
+        'timestamp': student_answer.created_at,
+    }
+    
+    # Generate PDF
+    pdf_data = generate_report_card_pdf(submission_data)
+    
+    # Create HTTP response with PDF
+    response = HttpResponse(pdf_data, content_type='application/pdf')
+    filename = f"report_card_{student_answer.question_id_ref}_{student_answer.created_at.strftime('%Y%m%d')}.pdf"
+    response['Content-Disposition'] = f'attachment; filename="{filename}"'
+    
+    logger.info(f"Generated PDF report for answer ID {answer_id}")
+    
+    return response
+
+
+@csrf_exempt
+@login_required
+def download_multi_report(request):
+    """
+    Generate and download PDF report for multiple submissions.
+    Accepts JSON data with submission results.
+    """
+    if request.method != 'POST':
+        return JsonResponse({"error": "POST request required"}, status=400)
+    
+    import json
+    
+    try:
+        data = json.loads(request.body)
+        submissions = data.get('submissions', [])
+ 
+        if not submissions:
+            return JsonResponse({"error": "No submissions provided"}, status=400)
+        
+        from .pdf_generator import generate_multi_submission_report
+        
+        # Generate PDF
+        pdf_data = generate_multi_submission_report(submissions, request.user.username)
+        
+        # Create HTTP response with PDF
+        response = HttpResponse(pdf_data, content_type='application/pdf')
+        timestamp = datetime.now().strftime('%Y%m%d_%H%M%S')
+        filename = f"multi_submission_report_{timestamp}.pdf"
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        
+        logger.info(f"Generated multi-submission PDF for {request.user.username}")
+        
+        return response
+        
+    except json.JSONDecodeError:
+        return JsonResponse({"error": "Invalid JSON data"}, status=400)
+    except Exception as e:
+        logger.error(f"Error generating multi-report PDF: {str(e)}")
+        return JsonResponse({"error": str(e)}, status=500)
