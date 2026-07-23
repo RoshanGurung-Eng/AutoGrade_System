@@ -9,7 +9,7 @@ OOAD_VOCAB = {
     
     # Q2: Encapsulation
     "encapsulation", "bundle", "data", "methods", "hide", "private", "public",
-    "access", "modifier", "protection", "implementation", "details", "state",
+    "access", "modifier","add", "protection", "implementation", "details", "state",
     
     # Q3: Inheritance vs Polymorphism
     "inheritance", "polymorphism", "parent", "child", "reuse", "extend", "override",
